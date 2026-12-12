@@ -24,13 +24,19 @@ Bellona uses two independent copies of the ordinary reeling interface, not a spe
 
 ## Build the EXE without Python on your PC
 
-1. Download the prepared source/build package from the ChatGPT conversation: `FischExternalAssistant_WindowsBuild.zip`.
-2. In this repository, select **Add file → Upload files**, upload that ZIP into the repository root, and commit it to `main`.
-3. The **Build Fisch External Assistant (Windows x64)** workflow starts automatically.
-4. Open the **Actions** tab, select the run, and wait for the build and packaged smoke test to succeed.
+1. Download `FischExternalAssistant_WindowsBuild.zip` and its `.sha256.txt` checksum from the ChatGPT conversation.
+2. In this repository, select **Add file → Upload files**, upload both files into the repository root, and commit them to `main`. The workflow trigger is the ZIP upload.
+3. The **Build Fisch External Assistant (Windows x64)** workflow starts automatically and first verifies the archive checksum.
+4. Open the **Actions** tab, select the run, and wait for the build, 81 offline tests, and packaged smoke test to succeed.
 5. Download the artifact named `FischExternalAssistant-Windows-x64`, extract it, and run `FischExternalAssistant.exe`.
 
 The hosted Windows runner installs Python and pinned dependencies, runs compilation and offline tests, builds the one-file EXE, smoke-tests the frozen executable and uploads the EXE plus SHA-256. Python is not needed on your own computer.
+
+## Input cadence and personal learning
+
+The default reeling policy is event-driven PD/ML, not rapid PWM clicking: hysteresis is 0.58/0.42 and ordinary input-state edges are separated by at least 120 ms. The button stays held continuously between decisions; stop/invalid-vision releases are immediate. PWM is disabled by default.
+
+The editable rod selector supports named profiles and creates a separate neutral profile for other rod names. Generic detection is screen-geometry based; specialized passive detectors are only enabled where reference mechanics and visual evidence exist. F4 records manual gameplay per rod/enchant and the local trainer requires independent-session validation before ML is accepted. Otherwise it falls back to PD.
 
 ## Important limitations
 
