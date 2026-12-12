@@ -6,7 +6,8 @@ on:
     branches:
       - main
     paths:
-      - BUILD_SOURCE_READY.txt
+      - FischExternalAssistant_WindowsBuild.zip
+      - FischExternalAssistant_WindowsBuild.zip.sha256.txt
 
 permissions:
   contents: read
@@ -19,24 +20,23 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Reconstruct and verify source archive
+      - name: Verify and extract source package
         shell: pwsh
         run: |
-          $parts = Get-ChildItem -Path "source_archive" -Filter "part*.b64" | Sort-Object Name
-          if ($parts.Count -lt 2) { throw "Source archive parts are missing. Commit the full set before building." }
-          $encodedParts = foreach ($part in $parts) { (Get-Content -LiteralPath $part.FullName -Raw).Trim() }
-          $encoded = ($encodedParts -join "") -replace "\s", ""
-          $bytes = [Convert]::FromBase64String($encoded)
-          [IO.File]::WriteAllBytes("FischExternalAssistant_WindowsBuild.zip", $bytes)
-          $expected = (Get-Content "BUILD_SOURCE_READY.txt" -Raw).Trim().ToLowerInvariant()
-          $actual = (Get-FileHash "FischExternalAssistant_WindowsBuild.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actual -ne $expected) { throw "Source archive SHA-256 mismatch. Expected $expected; got $actual." }
-          Expand-Archive -LiteralPath "FischExternalAssistant_WindowsBuild.zip" -DestinationPath "$env:RUNNER_TEMP\fisch-source" -Force
+          $archive = Resolve-Path "FischExternalAssistant_WindowsBuild.zip"
+          $checksumFile = "FischExternalAssistant_WindowsBuild.zip.sha256.txt"
+          if (-not (Test-Path $checksumFile)) { throw "Source archive SHA-256 file is missing." }
+          $expected = ((Get-Content $checksumFile -Raw).Trim() -split "\s+")[0].ToLowerInvariant()
+          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected -ne $actual) { throw "Source archive checksum mismatch. Expected $expected; got $actual." }
+          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP\fisch-source" -Force
           $project = Join-Path "$env:RUNNER_TEMP\fisch-source" "FischExternalAssistant_WindowsBuild"
-          if (-not (Test-Path (Join-Path $project "main.py"))) { throw "Archive did not contain FischExternalAssistant_WindowsBuild/main.py." }
+          if (-not (Test-Path (Join-Path $project "main.py"))) {
+            throw "The ZIP does not contain FischExternalAssistant_WindowsBuild/main.py."
+          }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Set up 64-bit Python 3.11
+      - name: Set up 64-bit Python 3.11 on hosted runner
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -66,7 +66,7 @@ jobs:
           python -m PyInstaller --clean --noconfirm FischExternalAssistant.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Smoke-test the frozen executable
+      - name: Smoke-test frozen executable
         shell: pwsh
         run: |
           $exe = Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe"
