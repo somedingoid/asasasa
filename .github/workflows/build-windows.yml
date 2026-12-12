@@ -7,7 +7,6 @@ on:
       - main
     paths:
       - FischExternalAssistant_WindowsBuild.zip
-      - .github/workflows/build-windows.yml
 
 permissions:
   contents: read
@@ -20,24 +19,22 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Extract application source
+      - name: Extract application source archive
         shell: pwsh
         run: |
           $archive = Resolve-Path "FischExternalAssistant_WindowsBuild.zip"
           Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP\fisch-source" -Force
           $project = Join-Path "$env:RUNNER_TEMP\fisch-source" "FischExternalAssistant_WindowsBuild"
           if (-not (Test-Path (Join-Path $project "main.py"))) {
-            throw "The uploaded ZIP does not contain FischExternalAssistant_WindowsBuild/main.py."
+            throw "The ZIP must contain FischExternalAssistant_WindowsBuild/main.py."
           }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Set up 64-bit Python 3.11
+      - name: Set up 64-bit Python 3.11 on hosted runner
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           architecture: "x64"
-          cache: pip
-          cache-dependency-path: FischExternalAssistant_WindowsBuild/requirements-build.txt
 
       - name: Install pinned dependencies
         shell: pwsh
@@ -63,7 +60,7 @@ jobs:
           python -m PyInstaller --clean --noconfirm FischExternalAssistant.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Smoke-test packaged executable
+      - name: Smoke-test the frozen executable
         shell: pwsh
         run: |
           $exe = Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe"
@@ -75,7 +72,7 @@ jobs:
             throw "Packaged smoke test failed with exit code $($process.ExitCode)."
           }
 
-      - name: Verify executable and create SHA-256
+      - name: Verify executable and calculate SHA-256
         shell: pwsh
         run: |
           $exe = Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe"
@@ -83,12 +80,12 @@ jobs:
           Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-File (Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe.sha256.txt")
           Get-Item $exe | Format-List FullName,Length
 
-      - name: Upload standalone EXE
+      - name: Upload standalone EXE artifact
         uses: actions/upload-artifact@v4
         with:
           name: FischExternalAssistant-Windows-x64
           path: |
-            ${{ env.PROJECT_DIR }}\dist\FischExternalAssistant.exe
-            ${{ env.PROJECT_DIR }}\dist\FischExternalAssistant.exe.sha256.txt
+            ${{ env.PROJECT_DIR }}/dist/FischExternalAssistant.exe
+            ${{ env.PROJECT_DIR }}/dist/FischExternalAssistant.exe.sha256.txt
           if-no-files-found: error
           retention-days: 30
