@@ -6,8 +6,7 @@ on:
     branches:
       - main
     paths:
-      - FischExternalAssistant_WindowsBuild.zip
-      - FischExternalAssistant_WindowsBuild.zip.sha256.txt
+      - FischExternalAssistant.zip
 
 permissions:
   contents: read
@@ -23,9 +22,9 @@ jobs:
       - name: Verify and extract source package
         shell: pwsh
         run: |
-          $archive = Resolve-Path "FischExternalAssistant_WindowsBuild.zip"
-          $checksumFile = "FischExternalAssistant_WindowsBuild.zip.sha256.txt"
-          if (-not (Test-Path $checksumFile)) { throw "Source archive SHA-256 file is missing." }
+          $archive = Resolve-Path "FischExternalAssistant.zip"
+          $checksumFile = "FischExternalAssistant.zip.sha256.txt"
+          if (-not (Test-Path $checksumFile)) { throw "The pinned source archive checksum file is missing." }
           $expected = ((Get-Content $checksumFile -Raw).Trim() -split "\s+")[0].ToLowerInvariant()
           $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($expected -ne $actual) { throw "Source archive checksum mismatch. Expected $expected; got $actual." }
@@ -50,7 +49,7 @@ jobs:
           python -m pip install -r "$env:PROJECT_DIR\requirements-build.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Compile and run all offline tests
+      - name: Compile and run offline tests
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
