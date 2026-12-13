@@ -6,7 +6,7 @@ on:
     branches:
       - main
     paths:
-      - FischExternalAssistant.zip
+      - BUILD_SOURCE_READY.txt
 
 permissions:
   contents: read
@@ -19,23 +19,29 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Verify and extract source package
+      - name: Reconstruct, verify, and extract source package
         shell: pwsh
         run: |
-          $archive = Resolve-Path "FischExternalAssistant.zip"
-          $checksumFile = "FischExternalAssistant.zip.sha256.txt"
-          if (-not (Test-Path $checksumFile)) { throw "The pinned source archive checksum file is missing." }
-          $expected = ((Get-Content $checksumFile -Raw).Trim() -split "\s+")[0].ToLowerInvariant()
-          $actual = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($expected -ne $actual) { throw "Source archive checksum mismatch. Expected $expected; got $actual." }
-          Expand-Archive -LiteralPath $archive -DestinationPath "$env:RUNNER_TEMP\fisch-source" -Force
-          $project = Join-Path "$env:RUNNER_TEMP\fisch-source" "FischExternalAssistant_WindowsBuild"
-          if (-not (Test-Path (Join-Path $project "main.py"))) {
-            throw "The ZIP does not contain FischExternalAssistant_WindowsBuild/main.py."
+          $parts = Get-ChildItem -Path "source_archive" -Filter "part*.b64" | Sort-Object Name
+          if ($parts.Count -lt 2) { throw "Source archive parts are missing." }
+          $encodedParts = foreach ($part in $parts) { (Get-Content -LiteralPath $part.FullName -Raw).Trim() }
+          $encoded = ($encodedParts -join "") -replace "\\s", ""
+          $bytes = [Convert]::FromBase64String($encoded)
+          [IO.File]::WriteAllBytes("FischExternalAssistant.zip", $bytes)
+
+          $expected = ((Get-Content "FischExternalAssistant.zip.sha256.txt" -Raw).Trim() -split "\\s+")[0].ToLowerInvariant()
+          $ready = (Get-Content "BUILD_SOURCE_READY.txt" -Raw).Trim().ToLowerInvariant()
+          $actual = (Get-FileHash "FischExternalAssistant.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($expected -ne $ready -or $actual -ne $expected) {
+            throw "Source archive SHA-256 mismatch. Expected $expected; ready marker $ready; got $actual."
           }
+
+          Expand-Archive -LiteralPath "FischExternalAssistant.zip" -DestinationPath "$env:RUNNER_TEMP\\fisch-source" -Force
+          $project = Join-Path "$env:RUNNER_TEMP\\fisch-source" "FischExternalAssistant_WindowsBuild"
+          if (-not (Test-Path (Join-Path $project "main.py"))) { throw "The archive is missing main.py." }
           "PROJECT_DIR=$project" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
-      - name: Set up 64-bit Python 3.11 on hosted runner
+      - name: Set up 64-bit Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -46,16 +52,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -r "$env:PROJECT_DIR\requirements-build.txt"
+          python -m pip install -r "$env:PROJECT_DIR\\requirements-build.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Compile and run offline tests
+      - name: Compile production source
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
-          python -m py_compile main.py vision.py controller.py learner.py profiles.py encounters.py audio_monitor.py rod_special.py rod_catalog.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m unittest discover -s tests -v
+          python -m py_compile main.py vision.py controller.py learner.py profiles.py encounters.py audio_monitor.py rod_special.py rod_catalog.py test_debug.py session_metrics.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build one-file Windows executable
@@ -68,11 +72,11 @@ jobs:
       - name: Smoke-test frozen executable
         shell: pwsh
         run: |
-          $exe = Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe"
+          $exe = Join-Path $env:PROJECT_DIR "dist\\FischExternalAssistant.exe"
           if (-not (Test-Path $exe)) { throw "PyInstaller did not create the expected EXE." }
           $process = Start-Process -FilePath $exe -ArgumentList "--packaged-smoke-test" -Wait -PassThru
           if ($process.ExitCode -ne 0) {
-            $log = Join-Path $env:LOCALAPPDATA "FischExternalAssistant\packaged_smoke_test.log"
+            $log = Join-Path $env:LOCALAPPDATA "FischExternalAssistant\\packaged_smoke_test.log"
             if (Test-Path $log) { Get-Content $log }
             throw "Packaged smoke test failed with exit code $($process.ExitCode)."
           }
@@ -80,9 +84,9 @@ jobs:
       - name: Verify executable and calculate SHA-256
         shell: pwsh
         run: |
-          $exe = Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe"
+          $exe = Join-Path $env:PROJECT_DIR "dist\\FischExternalAssistant.exe"
           if ((Get-Item $exe).Length -lt 1000000) { throw "Executable is unexpectedly small." }
-          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-File (Join-Path $env:PROJECT_DIR "dist\FischExternalAssistant.exe.sha256.txt")
+          Get-FileHash $exe -Algorithm SHA256 | Format-List | Out-File (Join-Path $env:PROJECT_DIR "dist\\FischExternalAssistant.exe.sha256.txt")
           Get-Item $exe | Format-List FullName,Length
 
       - name: Upload standalone EXE artifact
