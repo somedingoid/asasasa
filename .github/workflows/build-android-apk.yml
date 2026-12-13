@@ -1,0 +1,77 @@
+name: Build Fisch External Assistant Android companion APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - FischExternalAssistant.zip
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify source archive checksum and extract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f FischExternalAssistant.zip
+          test -f FischExternalAssistant.zip.sha256.txt
+          expected="$(awk '{print tolower($1)}' FischExternalAssistant.zip.sha256.txt)"
+          actual="$(sha256sum FischExternalAssistant.zip | awk '{print tolower($1)}')"
+          test "$expected" = "$actual" || { echo "Source ZIP checksum mismatch"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/fisch-source"
+          unzip -q FischExternalAssistant.zip -d "$RUNNER_TEMP/fisch-source"
+          test -f "$RUNNER_TEMP/fisch-source/FischExternalAssistant_WindowsBuild/android/app/src/main/assets/index.html"
+          echo "PROJECT_DIR=$RUNNER_TEMP/fisch-source/FischExternalAssistant_WindowsBuild" >> "$GITHUB_ENV"
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        shell: bash
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-provider: basic
+
+      - name: Build signed debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$PROJECT_DIR/android"
+          gradle --no-daemon --stacktrace assembleDebug
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee app/build/outputs/apk/debug/apk-badging.txt
+          sha256sum "$APK" > "$APK.sha256.txt"
+
+      - name: Upload installable APK and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: FischExternalAssistant-Android-APK-v6
+          path: |
+            ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/app-debug.apk.sha256.txt
+            ${{ env.PROJECT_DIR }}/android/app/build/outputs/apk/debug/apk-badging.txt
+          if-no-files-found: error
+          retention-days: 30
