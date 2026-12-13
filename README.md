@@ -1,47 +1,32 @@
-# Fisch External Assistant — Windows x64
+# Fisch External Assistant — v6 paired desktop + mobile
 
-This is the user's project repository and visual-reference gallery for a standalone external Fisch desktop assistant. The intended deliverable is a single-file Windows x64 executable; no Python installation is required on the user's PC.
+This repository contains the project’s visual references and hosted build workflows. The release source archive builds a standalone Windows x64 desktop assistant and an Android observation-only companion.
 
-## Rod UI screenshots inspected
+## Rod UI references
 
-All seven screenshots below were opened and visually inspected. They are used as reference evidence for detection and calibration.
+The project separates active control geometry (upper rail, fish marker and movable bar) from the lower progress meter, which is telemetry only. Rod-specific profiles include Bellona's Waraxe (two independently controlled lanes), Webweaver, Blade of Glorp, Doomsekkar, Santa's Wishkeeper, Verdant Oath, Lullaby, Luminescent Oath and Milk Rod. Ambiguous layouts are expected to fail closed; Verdant Oath and Milk Rod remain observation-only pending validated control semantics.
 
-| Screenshot | Observed UI |
-|---|---|
-| [132037](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20132037.png) | Red spider/web-themed HUD, used as approximate Webweaver reference. |
-| [143215](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20143215.png) | Standard dark track, white arrow slider and central marker. |
-| [143743](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20143743.png) | Standard track with off-centre slider/marker. |
-| [190649](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20190649.png) | Doomsekkar purple/green pumpkin rail and progress gradient. |
-| [191026](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20191026.png) | Doomsekkar shifted bar and marker state. |
-| [191300](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20191300.png) | Blade of Glorp lime slider on a dark rail. |
-| [191428](https://github.com/somedingoid/asasasa/blob/main/Screenshot%202026-12-12%20191428.png) | Lullaby moon/metronome/pastel timing HUD. |
+## Build the Windows EXE and Android APK
 
-Webweaver's red palette is a visual estimate rather than a calibrated pixel sample. The application separates control elements (track, slider, marker) from decorative web/spider artwork and requires live geometry validation before actuation.
+1. Download the v6 source archive and its SHA-256 file from the ChatGPT conversation.
+2. Upload the archive to this repository's root as `FischExternalAssistant.zip`; upload its checksum alongside it as `FischExternalAssistant.zip.sha256.txt`. Commit both to `main`.
+3. The **Build Fisch External Assistant (Windows x64)** and **Build Fisch External Assistant Android companion APK** workflows start from that archive.
+4. Confirm the Windows workflow has passed its 122 offline tests, compilation and packaged smoke test. Confirm the Android workflow has passed APK ZIP integrity, package metadata and APK signature verification.
+5. Download `FischExternalAssistant-Windows-x64` and `FischExternalAssistant-Android-APK-v6` from the respective Actions run artifacts.
 
-## Bellona's Waraxe
+The Windows workflow creates a one-file unsigned EXE; Windows SmartScreen may show an unknown-publisher warning. The Android workflow creates a debug-key-signed APK for direct sideloading and testing; it is not a Play Store production-signed release.
 
-Bellona uses two independent copies of the ordinary reeling interface, not a special palette: left panel uses left mouse button; right panel uses right mouse button. Each panel must be detected and validated independently.
+## Mobile scope
 
-## Build the EXE without Python on your PC
+The Android APK is an offline WebView shell around the same mobile dashboard. It imports desktop Test Debug `summary.json`, `samples.csv` and `timeline.gif` files locally. It is observation-only: it does not capture gameplay, send touch/keyboard input, control the game, train ML models or write settings back to desktop. The PWA version can also be hosted over HTTPS and installed from Android Chrome.
 
-1. Download `FischExternalAssistant_WindowsBuild.zip` and its `.sha256.txt` checksum from the ChatGPT conversation.
-2. In this repository, select **Add file → Upload files**, upload both files into the repository root, and commit them to `main`. The workflow trigger is the ZIP upload.
-3. The **Build Fisch External Assistant (Windows x64)** workflow starts automatically and first verifies the archive checksum.
-4. Open the **Actions** tab, select the run, and wait for the build, 81 offline tests, and packaged smoke test to succeed.
-5. Download the artifact named `FischExternalAssistant-Windows-x64`, extract it, and run `FischExternalAssistant.exe`.
+## Controller and safety notes
 
-The hosted Windows runner installs Python and pinned dependencies, runs compilation and offline tests, builds the one-file EXE, smoke-tests the frozen executable and uploads the EXE plus SHA-256. Python is not needed on your own computer.
+PD remains the default controller. ML stays opt-in until it has recorded examples and passed independent-session validation. The lower reel progress meter is never used as control geometry. Enter is Shake-only; no Enter presses are sent while waiting. Bellona lanes are independent. Focus guards must keep the macro from stealing focus or moving the user's pointer, and stop must release only inputs owned by the assistant.
 
-## Input cadence and personal learning
+## Limitations
 
-The default reeling policy is event-driven PD/ML, not rapid PWM clicking: hysteresis is 0.58/0.42 and ordinary input-state edges are separated by at least 120 ms. The button stays held continuously between decisions; stop/invalid-vision releases are immediate. PWM is disabled by default.
-
-The editable rod selector supports named profiles and creates a separate neutral profile for other rod names. Generic detection is screen-geometry based; specialized passive detectors are only enabled where reference mechanics and visual evidence exist. F4 records manual gameplay per rod/enchant and the local trainer requires independent-session validation before ML is accepted. Otherwise it falls back to PD.
-
-## Important limitations
-
-- The source/build ZIP must be uploaded to the repository root before the workflow can run.
-- The EXE is unsigned; Windows SmartScreen may show an unknown-publisher warning.
-- Tesseract OCR is a separate optional native installation for OCR-based Shake prompt recognition.
-- Offline tests do not prove live Fisch compatibility. Inspect the F2 preview and desired rod layouts before enabling automation.
-- The app uses external screen capture and normal OS-level input only; it does not attach to Roblox, read process memory or inject code.
+- Offline tests do not prove live Fisch compatibility. Review the F2 preview and use Test Debug exports on the actual rod/enchant before enabling automation.
+- The eight latest rod recordings are sampled evidence, not an exhaustive frame-by-frame proof for every encounter.
+- Tesseract OCR is optional and must be installed separately for OCR-based Shake prompt recognition.
+- The mobile companion is not a mobile fishing macro; it is a session review dashboard.
